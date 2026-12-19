@@ -1,0 +1,5 @@
+{
+  "name": "limit-guard",
+  "version": "0.2.0",
+  "description": "At 90% of the five-hour limit, notifies, tells the working session to run /app-build:limit-wrapup and refuses new subagents; at 95%, limits subagent tools to handoff writing; offers a compact-after-turn tool."
+}

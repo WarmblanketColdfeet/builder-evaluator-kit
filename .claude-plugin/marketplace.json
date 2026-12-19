@@ -1,0 +1,16 @@
+{
+  "name": "builder-evaluator-kit",
+  "owner": { "name": "WarmblanketColdfeet" },
+  "plugins": [
+    {
+      "name": "app-build",
+      "source": "./plugins/app-build",
+      "description": "빌더/평가자 방식 앱 빌드: 조정자 스킬, builder·evaluator·haiku-worker 에이전트, 양식, 한도정리·save 스킬."
+    },
+    {
+      "name": "limit-guard",
+      "source": "./plugins/limit-guard",
+      "description": "5시간 한도 90%에서 정리 안내와 새 서브에이전트 차단, 95%에서 서브에이전트를 인계 파일 쓰기로 제한, 턴 끝 압축 도구. Claude 데스크톱 앱 전용."
+    }
+  ]
+}

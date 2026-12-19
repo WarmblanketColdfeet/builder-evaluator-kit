@@ -1,0 +1,12 @@
+# 엔진이 모드 폴더에 자동으로 만드는 타입 파일
+plugins/*/.claude-plugin/types/
+plugins/*/tsconfig.json
+
+# 훅이 실행 중에 만드는 상태와 설정 백업
+state/
+*.bak*
+node_modules/
+
+# 공유 스킬의 PC별 비밀값과 캐시(스킬 폴더 안에 생겨도 올리지 않는다)
+plugins/*/skills/*/.env
+__pycache__/

@@ -1,0 +1,33 @@
+#!/bin/sh
+# 공유 저장소에 개인정보가 섞이지 않게 커밋 전에 검사한다.
+# - 검사할 단어 목록은 .git/info/private-patterns 에 둔다(한 줄에 정규식 하나, # 줄은 무시). 이 파일은 커밋되지 않는다.
+# - 작성자 이메일이 GitHub 익명 주소(users.noreply.github.com)가 아니면 막는다.
+# 켜기: git config core.hooksPath .githooks
+patterns="$(git rev-parse --git-dir)/info/private-patterns"
+fail=0
+
+email="$(git config user.email)"
+case "$email" in
+  *@users.noreply.github.com) ;;
+  *) echo "[개인정보 검사] 작성자 이메일이 익명 주소가 아닙니다: git config user.email <ID+아이디@users.noreply.github.com>"; fail=1 ;;
+esac
+
+if [ ! -f "$patterns" ]; then
+  echo "[개인정보 검사] $patterns 가 없습니다. 이름·경로·이메일 등 막을 단어를 한 줄씩 적어 두세요(빈 파일이어도 됨)."
+  exit 1
+fi
+
+list="$(grep -v '^[[:space:]]*#' "$patterns" | grep -v '^[[:space:]]*$')"
+if [ -n "$list" ]; then
+  re="$(printf '%s' "$list" | paste -sd'|' -)"
+  # 바뀐 줄만이 아니라 커밋될 파일 전체(인덱스)를 본다. 예전에 들어간 것도 여기서 걸린다.
+  hits="$(git grep --cached -n -I -i -E -e "$re" -- . ':!.githooks/' 2>/dev/null)"
+  names="$(git ls-files --cached | grep -i -E -e "$re")"
+  if [ -n "$hits" ] || [ -n "$names" ]; then
+    echo "[개인정보 검사] 막을 단어가 들어 있습니다. 지우거나 일반 표현으로 바꾼 뒤 다시 커밋하세요."
+    [ -n "$names" ] && printf '  파일 이름: %s\n' $names
+    printf '%s\n' "$hits" | head -20 | sed 's/^/  /'
+    fail=1
+  fi
+fi
+exit $fail
