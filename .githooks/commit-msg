@@ -1,0 +1,14 @@
+#!/bin/sh
+# 커밋 메시지에 개인정보가 섞이지 않게 검사한다. 단어 목록과 켜는 법은 pre-commit과 같다.
+patterns="$(git rev-parse --git-dir)/info/private-patterns"
+[ -f "$patterns" ] || { echo "[개인정보 검사] $patterns 가 없습니다."; exit 1; }
+list="$(grep -v '^[[:space:]]*#' "$patterns" | grep -v '^[[:space:]]*$')"
+[ -n "$list" ] || exit 0
+re="$(printf '%s' "$list" | paste -sd'|' -)"
+# #로 시작하는 안내 줄은 커밋에 남지 않는다
+hits="$(grep -v '^#' "$1" | grep -n -i -E -e "$re")"
+case $? in
+  0) echo "[개인정보 검사] 커밋 메시지에 막을 단어가 들어 있습니다."; printf '%s\n' "$hits" | sed 's/^/  /'; exit 1 ;;
+  1) exit 0 ;;
+  *) echo "[개인정보 검사] 메시지를 검사하지 못했습니다. $patterns 의 정규식을 확인하세요."; exit 1 ;;
+esac

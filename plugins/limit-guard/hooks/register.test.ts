@@ -122,6 +122,22 @@ test('95%에서 서브에이전트는 인계 파일만 쓰고, 메인 대화는 
   expect(main.deny).toBeUndefined()
 })
 
+test('95%에서 평가자는 망가뜨린 파일을 되돌릴 수 있고, 다른 파일이나 빌더는 막힌다', async ($, on) => {
+  setup(on)
+  await $.agent.spawn({ prompt: 'x', subagentType: 'app-build:evaluator' })
+  await $.agent.spawn({ prompt: 'x', subagentType: 'app-build:builder' })
+  await measure($, 80)
+  const edit = async (agentId: string, file_path: string) =>
+    (await $.tool.call({ tool: 'Edit', file_path, old_string: 'a', new_string: 'b', agentId } as never)) as { deny?: string }
+  await edit('id-app-build:evaluator', 'C:\\repo\\src\\calc.ts')
+  await edit('id-app-build:builder', 'C:/repo/src/calc.ts')
+  await measure($, 96)
+  expect((await edit('id-app-build:evaluator', 'C:/repo/src/calc.ts')).deny).toBeUndefined()
+  const other = await edit('id-app-build:evaluator', 'C:/repo/src/other.ts')
+  expect(String(other.deny)).toContain('되돌리고')
+  expect(String((await edit('id-app-build:builder', 'C:/repo/src/calc.ts')).deny)).toContain('docs/handoff')
+})
+
 test('94%에서는 서브에이전트 도구를 막지 않는다', async ($, on) => {
   setup(on)
   await measure($, 94)

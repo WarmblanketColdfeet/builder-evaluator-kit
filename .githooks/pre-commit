@@ -21,8 +21,15 @@ list="$(grep -v '^[[:space:]]*#' "$patterns" | grep -v '^[[:space:]]*$')"
 if [ -n "$list" ]; then
   re="$(printf '%s' "$list" | paste -sd'|' -)"
   # 바뀐 줄만이 아니라 커밋될 파일 전체(인덱스)를 본다. 예전에 들어간 것도 여기서 걸린다.
-  hits="$(git grep --cached -n -I -i -E -e "$re" -- . ':!.githooks/' 2>/dev/null)"
-  names="$(git ls-files --cached | grep -i -E -e "$re")"
+  hits="$(git grep --cached -n -I -i -E -e "$re" -- . ':!.githooks/')"
+  hits_code=$?
+  names="$(git -c core.quotepath=false ls-files --cached | grep -i -E -e "$re")"
+  names_code=$?
+  # 1은 "없음", 그보다 크면 검색 자체가 실패한 것이다. 통과로 치지 않는다
+  if [ $hits_code -gt 1 ] || [ $names_code -gt 1 ]; then
+    echo "[개인정보 검사] 검색에 실패했습니다. $patterns 의 정규식을 확인하세요."
+    exit 1
+  fi
   if [ -n "$hits" ] || [ -n "$names" ]; then
     echo "[개인정보 검사] 막을 단어가 들어 있습니다. 지우거나 일반 표현으로 바꾼 뒤 다시 커밋하세요."
     [ -n "$names" ] && printf '  파일 이름: %s\n' $names

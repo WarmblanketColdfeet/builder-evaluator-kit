@@ -1,13 +1,15 @@
 ﻿# 단일 검증 스크립트 양식 (build 스킬 M0). 저장소 루트에 복사하고 아래 "앱마다 채울 곳"만 고친다.
-# 사용: powershell -File verify.ps1 [-Steps unit,build,checks,shots] [-Filter "<테스트 이름 일부>"]
+# 사용: powershell -File verify.ps1 [-Steps unit,build,checks,shots] [-Filter "<테스트 이름 일부>"] [-Accept]
 # - 통과하면 단계별 요약 한 줄, 실패하면 오류 줄만 추려 보여 준다. 전체 로그는 build/verify/<단계>.log.
 # - 매번 새로 돌린다. 캐시된 결과(UP-TO-DATE, cached)는 통과로 치지 않는다.
-# - shots: 스크린샷 폴더의 축소 모아보기(_montage.png)와 지난번 대비 바뀐 화면 목록을 만든다.
+# - shots: 스크린샷 폴더의 축소 모아보기(_montage.png)와 지난 합격 대비 바뀐 화면 목록을 만든다.
+#   비교 기준(_hashes.txt)은 -Accept를 붙일 때만 바뀐다. 조정자가 합격한 화면을 커밋할 때 붙인다.
 #   에이전트는 바뀐 화면만 원본으로 읽고 나머지는 모아보기 한 장으로 본다.
 # 한글이 들어 있으므로 UTF-8(BOM 포함)로 저장한다. Windows PowerShell 5.1이 BOM 없는 UTF-8 한글을 깨뜨린다.
 param(
   [string[]]$Steps = @(),
-  [string]$Filter = ""
+  [string]$Filter = "",
+  [switch]$Accept
 )
 
 # ===== 앱마다 채울 곳 =====
@@ -32,6 +34,7 @@ $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot
 $logDir = Join-Path $PSScriptRoot "build\verify"
 New-Item -ItemType Directory -Force $logDir | Out-Null
+$script:skipped = @()
 $env:CI = "1"; $env:NO_COLOR = "1"
 
 function Invoke-Step($name, $cmd) {
@@ -61,6 +64,7 @@ function Invoke-Step($name, $cmd) {
 }
 
 function Invoke-Checks {
+  if ($Checks.Count -eq 0) { Write-Host "[건너뜀] checks (적어 둔 검사 없음)"; $script:skipped += "checks"; return $true }
   $bad = 0
   foreach ($c in $Checks) {
     if (-not (Test-Path $c.Path)) { Write-Host ("[실패] checks: 폴더 없음 {0}" -f $c.Path); $bad++; continue }
@@ -76,12 +80,12 @@ function Invoke-Checks {
 }
 
 function Invoke-Shots {
-  if (-not $ShotsDir) { Write-Host "[건너뜀] shots (VERIFY_SHOTS 없음)"; return $true }
+  if (-not $ShotsDir) { Write-Host "[건너뜀] shots (VERIFY_SHOTS 없음)"; $script:skipped += "shots"; return $true }
   if (-not (Test-Path $ShotsDir)) { Write-Host "[실패] shots: 폴더 없음 $ShotsDir"; return $false }
   Add-Type -AssemblyName System.Drawing
   $files = @(Get-ChildItem $ShotsDir -Filter *.png -File | Where-Object { $_.Name -ne "_montage.png" } | Sort-Object Name)
-  if ($files.Count -eq 0) { Write-Host "[건너뜀] shots (PNG 없음)"; return $true }
-  # 지난번 해시와 비교해 바뀐 화면을 고른다.
+  if ($files.Count -eq 0) { Write-Host "[건너뜀] shots (PNG 없음)"; $script:skipped += "shots"; return $true }
+  # 지난 합격의 해시와 비교해 바뀐 화면을 고른다.
   $manifest = Join-Path $ShotsDir "_hashes.txt"
   $old = @{}
   if (Test-Path $manifest) { Get-Content $manifest | ForEach-Object { $k, $v = $_ -split "`t", 2; if ($v) { $old[$k] = $v } } }
@@ -91,7 +95,8 @@ function Invoke-Shots {
     $lines += "$($f.Name)`t$h"
     if ($old[$f.Name] -ne $h) { $changed += $f.Name }
   }
-  $lines | Set-Content $manifest -Encoding UTF8
+  $first = -not (Test-Path $manifest)
+  if ($Accept -or $first) { $lines | Set-Content $manifest -Encoding UTF8 }
   # 축소 모아보기: 칸 240px 폭, 4열, 칸마다 파일 이름.
   $cell = 240; $cols = 4; $label = 18
   $thumbs = foreach ($f in $files) {
@@ -121,7 +126,9 @@ function Invoke-Shots {
   $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose(); $thumbs | ForEach-Object { $_.Img.Dispose() }
   Write-Host ("[통과] shots {0}장, 모아보기 {1}" -f $files.Count, $out)
-  if ($changed.Count) { Write-Host ("  바뀐 화면({0}): {1}" -f $changed.Count, ($changed -join ", ")) } else { Write-Host "  바뀐 화면 없음" }
+  if ($first) { Write-Host "  비교 기준이 없어 지금 화면을 기준으로 정함" }
+  elseif ($Accept) { Write-Host ("  비교 기준을 지금 화면으로 바꿈(바뀐 화면 {0})" -f $changed.Count) }
+  elseif ($changed.Count) { Write-Host ("  바뀐 화면({0}): {1}" -f $changed.Count, ($changed -join ", ")) } else { Write-Host "  바뀐 화면 없음" }
   return $true
 }
 
@@ -140,4 +147,10 @@ foreach ($s in $Steps) {
   }
   if (-not $ok) { $allOk = $false; break }
 }
-if ($allOk) { Write-Host "모두 통과"; exit 0 } else { exit 1 }
+if ($allOk) {
+  $left = @(@($StepCommands.Keys) + "checks", "shots" | Where-Object { $Steps -notcontains $_ })
+  $note = @()
+  if ($script:skipped.Count) { $note += "건너뜀: " + ($script:skipped -join ", ") }
+  if ($left.Count) { $note += "돌리지 않음: " + ($left -join ", ") }
+  Write-Host ("모두 통과" + $(if ($note.Count) { " (" + ($note -join " / ") + ")" })); exit 0
+} else { exit 1 }
