@@ -1,5 +1,5 @@
 {
   "name": "app-build",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "빌더/평가자 방식으로 앱을 만드는 조정자 스킬(build), builder·evaluator·haiku-worker 에이전트, 문서·verify.ps1 양식, 한도정리와 save 스킬."
 }
